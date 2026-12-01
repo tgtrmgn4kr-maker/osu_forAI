@@ -41,7 +41,7 @@ namespace osu.Game.Rulesets.Osu.AI.Learn
         public void WriteData(long frameID)
         {
             var frameObservation =
-                objectTracker.GetFrameObservation;
+                objectTracker.GetObservation;
 
             var objectData =
                 objectTracker.GetData;

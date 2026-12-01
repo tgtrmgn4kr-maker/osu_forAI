@@ -11,6 +11,7 @@ using osu.Game.Rulesets.Osu.Objects.Drawables;
 using osu.Game.Rulesets.Osu.Objects;
 using osu.Game.AI;
 using osuTK;
+using System.Diagnostics;
 
 
 namespace osu.Game.Rulesets.Osu.AI
@@ -29,7 +30,7 @@ namespace osu.Game.Rulesets.Osu.AI
 
             public CursorRuntimeData Cursor;
             public SliderRuntimeData Slider;
-            public SpinnerRuntimeData SpinnerRuntimeData;
+            public SpinnerRuntimeData Spinner;
             public FrameObservation() // Prevent from uninitialised when being written in memory or file
             {
                 PlayingState = 0;
@@ -37,7 +38,7 @@ namespace osu.Game.Rulesets.Osu.AI
                 CurrentTime = 0;
                 Cursor = new();
                 Slider = new();
-                SpinnerRuntimeData = new();
+                Spinner = new();
             }
         }
 
@@ -67,8 +68,8 @@ namespace osu.Game.Rulesets.Osu.AI
                 IsSpinner = 0;
                 X = 0;
                 Y = 0;
-                DistanceToCursorX = -1;
-                DistanceToCursorY = -1;
+                DistanceToCursorX = 0;
+                DistanceToCursorY = 0;
                 ScalarDistance = -1;
                 TimeToHit = -1;
             }
@@ -81,6 +82,7 @@ namespace osu.Game.Rulesets.Osu.AI
         [StructLayout(LayoutKind.Sequential, Pack = 1)]
         public struct SliderRuntimeData
         {
+            public long SliderId;
             public float X;
             public float Y;
             public float DistanceToCursorX;
@@ -92,6 +94,7 @@ namespace osu.Game.Rulesets.Osu.AI
             public float DirectionY;
             public SliderRuntimeData()
             {
+                SliderId = 0;
                 X = 0;
                 Y = 0;
                 DistanceToCursorX = 0;
@@ -149,16 +152,17 @@ namespace osu.Game.Rulesets.Osu.AI
         };
 
         private readonly OsuPlayfield.AIPlayfield? playfield;
-        private FrameObservation frameObservation;
+        private FrameObservation observation;
 
         public OsuObjectsData[] GetData;
-        public FrameObservation GetFrameObservation => frameObservation;
+        public FrameObservation GetObservation => observation;
         private int count;
         private double previousTime;
         private bool hasPreviousCursor;
         private float previousCursorX;
         private float previousCursorY;
         private DrawableSlider? firstSlider = null;
+        private long? sliderId = null;
         private DrawableSpinner? firstSpinner = null;
         private PlayingStateContainer playingStateContainer;
 
@@ -175,54 +179,54 @@ namespace osu.Game.Rulesets.Osu.AI
         }
         public byte Update(long frameID)
         {
-            frameObservation = new(); // Reset the observation
+            observation = new(); // Reset the observation
             IEnumerable<DrawableHitObject>? nextObjects = playfield?.HitObjectContainer.Get10AliveObjects();
-            trackCursor(); // Objects need coordinate of the cursor to calculate relative position
+            trackCursor(); // Objects need the coordinate of the cursor to calculate the relative position
             getNext10Objects(frameID, nextObjects); // Here a new frame observation is created
             trackSliderBall();
             trackSpinner();
-            byte state = trackGameState();
-            return state;
+            return trackGameState();
         }
         private void trackCursor()
         {
-            frameObservation.CurrentTime = playfield!.CurrentTime;
-            double dt = (frameObservation.CurrentTime - previousTime) / 100f;
+            observation.CurrentTime = playfield!.CurrentTime;
+            double dt = (observation.CurrentTime - previousTime) / 100f;
 
             // Normalise cursor position
-            frameObservation.Cursor.X = Math.Clamp((playfield!.CursorPosition.X - 256f) / 256f, -1f, 1f);
-            frameObservation.Cursor.Y = Math.Clamp((playfield!.CursorPosition.Y - 192f) / 192f, -1f, 1f);
+            observation.Cursor.X = Math.Clamp((playfield!.CursorPosition.X - 256f) / 256f, -1f, 1f);
+            observation.Cursor.Y = Math.Clamp((playfield!.CursorPosition.Y - 192f) / 192f, -1f, 1f);
             if (dt <= 0 || !hasPreviousCursor)
             {
-                frameObservation.Cursor.VelocityX = 0d;
-                frameObservation.Cursor.VelocityY = 0d;
+                observation.Cursor.VelocityX = 0d;
+                observation.Cursor.VelocityY = 0d;
                 hasPreviousCursor = true;
             }
             else
             {
-                float dx = frameObservation.Cursor.X - previousCursorX;
-                float dy = frameObservation.Cursor.Y - previousCursorY;
+                float dx = observation.Cursor.X - previousCursorX;
+                float dy = observation.Cursor.Y - previousCursorY;
 
-                frameObservation.Cursor.VelocityX = Math.Clamp(dx / dt, -10f, 10f);
-                frameObservation.Cursor.VelocityY = Math.Clamp(dy / dt, -10f, 10f);
+                observation.Cursor.VelocityX = Math.Clamp(dx / dt, -10f, 10f);
+                observation.Cursor.VelocityY = Math.Clamp(dy / dt, -10f, 10f);
             }
 
-            previousTime = frameObservation.CurrentTime;
-            previousCursorX = frameObservation.Cursor.X;
-            previousCursorY = frameObservation.Cursor.Y;
+            previousTime = observation.CurrentTime;
+            previousCursorX = observation.Cursor.X;
+            previousCursorY = observation.Cursor.Y;
         }
         private void getNext10Objects(long frameID, IEnumerable<DrawableHitObject>? nextObjects)
         {
             firstSlider = null;
+            sliderId = null;
             firstSpinner = null;
 
             if (nextObjects is null) return;
 
             count = 0;
 
-            double currentTime = playfield!.CurrentTime;
-            frameObservation.CurrentTime = currentTime;
-            frameObservation.FrameID = frameID;
+            observation.CurrentTime = playfield!.CurrentTime;
+            observation.FrameID = frameID;
+
 
             bool findFirstSlider = false;
             bool findFirstSpinner = false;
@@ -234,7 +238,10 @@ namespace osu.Game.Rulesets.Osu.AI
                 // All the data is normalised
                 OsuObjectsData data = new();
 
-                playfield.ObjectToIdDict.TryGetValue(obj.HitObject, out long id);
+                if (!playfield.ObjectIdDict.TryGetValue(obj.HitObject, out long id))
+                {
+                    throw new InvalidOperationException("All of the existing object should be recorded");
+                }
                 data.ObjectId = id;
 
                 int objTypeInt = objectType[obj.GetType()];
@@ -248,11 +255,11 @@ namespace osu.Game.Rulesets.Osu.AI
                     // Relative Position
                     data.X = (position.X - 256f) / 256f;
                     data.Y = (position.Y - 192f) / 192f;
-                    data.DistanceToCursorX = data.X - frameObservation.Cursor.X;
-                    data.DistanceToCursorY = data.Y - frameObservation.Cursor.Y;
+                    data.DistanceToCursorX = data.X - observation.Cursor.X;
+                    data.DistanceToCursorY = data.Y - observation.Cursor.Y;
                     data.ScalarDistance = (float)Math.Sqrt(data.DistanceToCursorX * data.DistanceToCursorX + data.DistanceToCursorY * data.DistanceToCursorY);
 
-                    double TimeToHit = obj.HitObject.StartTime - frameObservation.CurrentTime;
+                    double TimeToHit = obj.HitObject.StartTime - observation.CurrentTime;
                     data.TimeToHit = TimeToHit / 1000f;
                 }
                 else if (objTypeInt == 4) // Slider
@@ -263,16 +270,17 @@ namespace osu.Game.Rulesets.Osu.AI
                     // Relative Position
                     data.X = (position.X - 256f) / 256f;
                     data.Y = (position.Y - 192f) / 192f;
-                    data.DistanceToCursorX = data.X - frameObservation.Cursor.X;
-                    data.DistanceToCursorY = data.Y - frameObservation.Cursor.Y;
+                    data.DistanceToCursorX = data.X - observation.Cursor.X;
+                    data.DistanceToCursorY = data.Y - observation.Cursor.Y;
                     data.ScalarDistance = (float)Math.Sqrt(data.DistanceToCursorX * data.DistanceToCursorX + data.DistanceToCursorY * data.DistanceToCursorY);
 
-                    double TimeToHit = obj.HitObject.StartTime - frameObservation.CurrentTime;
+                    double TimeToHit = obj.HitObject.StartTime - observation.CurrentTime;
                     data.TimeToHit = TimeToHit / 1000f;
 
                     if (!findFirstSlider)
                     {
                         findFirstSlider = true;
+                        sliderId = data.ObjectId;
                         // Only when the time to hit of the slider is less than 10ms, the slider ball appears in the frame.
                         if (TimeToHit <= 10)
                             firstSlider = (DrawableSlider)obj;
@@ -300,6 +308,9 @@ namespace osu.Game.Rulesets.Osu.AI
         private void trackSliderBall()
         {
             if (firstSlider is null) return;
+            Debug.Assert(sliderId is not null, "SliderId shouldn't be null here.");
+
+            observation.Slider.SliderId = (long)sliderId;
 
             // Time
             double remainingTime = firstSlider.HitObject.EndTime - playfield!.CurrentTime;
@@ -310,27 +321,27 @@ namespace osu.Game.Rulesets.Osu.AI
             var position = firstSlider.Ball.Position + firstSlider.HitObject.StackedPosition;
 
             double velocity = firstSlider.HitObject.Velocity;
-            frameObservation.Slider.Velocity = velocity / 10f;
+            observation.Slider.Velocity = velocity / 10f;
 
             // Progress
-            frameObservation.Slider.Progress = progress;
+            observation.Slider.Progress = progress;
 
-            frameObservation.Slider.X = Math.Clamp((position.X - 256f) / 256f, -1f, 1f);
-            frameObservation.Slider.Y = Math.Clamp((position.Y - 192f) / 192f, -1f, 1f);
+            observation.Slider.X = Math.Clamp((position.X - 256f) / 256f, -1f, 1f);
+            observation.Slider.Y = Math.Clamp((position.Y - 192f) / 192f, -1f, 1f);
 
             // Distance to cursor
             // Both variable are normalised
-            frameObservation.Slider.DistanceToCursorX = frameObservation.Slider.X - frameObservation.Cursor.X;
-            frameObservation.Slider.DistanceToCursorY = frameObservation.Slider.Y - frameObservation.Cursor.Y;
-            frameObservation.Slider.ScalarDistance =
+            observation.Slider.DistanceToCursorX = observation.Slider.X - observation.Cursor.X;
+            observation.Slider.DistanceToCursorY = observation.Slider.Y - observation.Cursor.Y;
+            observation.Slider.ScalarDistance =
                 (float)Math.Sqrt(
-                      frameObservation.Slider.DistanceToCursorX * frameObservation.Slider.DistanceToCursorX
-                    + frameObservation.Slider.DistanceToCursorY * frameObservation.Slider.DistanceToCursorY);
+                      observation.Slider.DistanceToCursorX * observation.Slider.DistanceToCursorX
+                    + observation.Slider.DistanceToCursorY * observation.Slider.DistanceToCursorY);
 
             var nextPosition = firstSlider.HitObject.StackedPosition + firstSlider.HitObject.CurvePositionAt(Math.Clamp(progress + 0.1f, 0, 1));
             var deltaPosition = nextPosition - position;
-            frameObservation.Slider.DirectionX = deltaPosition.X / 256f;
-            frameObservation.Slider.DirectionY = deltaPosition.Y / 192f;
+            observation.Slider.DirectionX = deltaPosition.X / 256f;
+            observation.Slider.DirectionY = deltaPosition.Y / 192f;
 
         }
         private void trackSpinner()
@@ -340,18 +351,18 @@ namespace osu.Game.Rulesets.Osu.AI
             // Time
             double remainingTime = firstSpinner.HitObject.EndTime - playfield!.CurrentTime;
             double totalTime = firstSpinner.HitObject.Duration; // ms
-            frameObservation.SpinnerRuntimeData.Progress = Math.Clamp(1f - (remainingTime / totalTime), 0f, 1f);
-            frameObservation.SpinnerRuntimeData.RemainingTime = remainingTime / 1000f;
+            observation.Spinner.Progress = Math.Clamp(1f - (remainingTime / totalTime), 0f, 1f);
+            observation.Spinner.RemainingTime = remainingTime / 1000f;
 
             // The spm calculated by osu for each frame
-            frameObservation.SpinnerRuntimeData.SpinsPerMinute = firstSpinner.SpinsPerMinute.Value / 60 / 10; // SPM / 600
-            frameObservation.SpinnerRuntimeData.RequiredSPM = firstSpinner.HitObject.SpinsRequiredForBonus / totalTime * 100; // SPM / 600
+            observation.Spinner.SpinsPerMinute = firstSpinner.SpinsPerMinute.Value / 60 / 10; // SPM / 600
+            observation.Spinner.RequiredSPM = firstSpinner.HitObject.SpinsRequiredForBonus / totalTime * 100; // SPM / 600
 
         }
         private byte trackGameState()
         {
-            frameObservation.PlayingState = (byte)playingStateContainer.LocalUserPlayingState;
-            return frameObservation.PlayingState; // 0: NotPlaying, 1: Break, 2: Playing
+            observation.PlayingState = (byte)playingStateContainer.LocalUserPlayingState;
+            return observation.PlayingState; // 0: NotPlaying, 1: Break, 2: Playing
         }
     }
 }

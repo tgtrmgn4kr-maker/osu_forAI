@@ -19,6 +19,7 @@ namespace osu.Game.Rulesets.Osu.AI
         public struct RewardEvent
         {
             public long EventID;
+            public long ObjectId;
             public int ObjectType;
             public int ResultType;
             public double TimeOffset;
@@ -27,6 +28,7 @@ namespace osu.Game.Rulesets.Osu.AI
             public RewardEvent()
             {
                 EventID = -1;
+                ObjectId = 0;
                 ObjectType = 0;
                 ResultType = 0;
                 TimeOffset = -1;
@@ -80,14 +82,14 @@ namespace osu.Game.Rulesets.Osu.AI
 
         private long eventID;
         private readonly SharedTrackerState state;
-
+        private OsuPlayfield.AIPlayfield playfield;
         private RewardEvent rewardEvent;
-
         public RewardEvent[] GetRewards { get; private set; }
         private int rewardCount;
 
         public RewardTracker(OsuPlayfield.AIPlayfield playfield, SharedTrackerState state)
         {
+            this.playfield = playfield;
             playfield.OnAIPlayFieldNewDrawableHitObject += CollectObjects;
             this.state = state;
 
@@ -108,6 +110,7 @@ namespace osu.Game.Rulesets.Osu.AI
             rewardEvent = new()
             {
                 ObjectType = objectType[obj.GetType()],
+                ObjectId = playfield.ObjectIdDict[obj.HitObject],
                 ResultType = scoreConverter[result.Type],
                 TimeOffset = result.TimeOffset / 1000f,
                 EventID = eventID,

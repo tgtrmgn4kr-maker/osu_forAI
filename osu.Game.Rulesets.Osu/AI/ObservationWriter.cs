@@ -56,7 +56,7 @@ namespace osu.Game.Rulesets.Osu.AI
         {
             setPointer();
 
-            *(ObjectTracker.FrameObservation*)ptr = objectTracker.GetFrameObservation;
+            *(ObjectTracker.FrameObservation*)ptr = objectTracker.GetObservation;
             ptr += sizeOfObservation;
 
             for (int i = 0; i < 10; i++)
