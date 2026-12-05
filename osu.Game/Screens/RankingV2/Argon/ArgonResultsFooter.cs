@@ -37,7 +37,7 @@ namespace osu.Game.Screens.RankingV2.Argon
         private OsuColour colours { get; set; } = null!;
 
         [BackgroundDependencyLoader]
-        private void load(IResultsScreenV2? results, SkinEditor? skinEditor)
+        private void load(IResultsScreenV2 results, SkinEditor? skinEditor)
         {
             Anchor = Anchor.BottomCentre;
             Origin = Anchor.BottomCentre;
@@ -45,7 +45,7 @@ namespace osu.Game.Screens.RankingV2.Argon
 
             if (skinEditor == null)
             {
-                leasedFooterContent = results?.FooterContent.BeginLease(true);
+                leasedFooterContent = results.FooterContent.BeginLease(true);
 
                 leasedFooterContent?.Value = ScreenFooterContent.Argon(
                     leftButtons: createLeftButtons,
@@ -101,7 +101,7 @@ namespace osu.Game.Screens.RankingV2.Argon
                 Icon = OsuIcon.Reel,
                 Action = () => { },
                 DarkerColour = colours.Lime3,
-                LighterColour = colours.Lime1,
+                LighterColour = colours.Lime4,
             },
             new ShearedButtonWithIcon
             {
@@ -110,7 +110,7 @@ namespace osu.Game.Screens.RankingV2.Argon
                 Icon = OsuIcon.ArrowCycle,
                 Action = () => { },
                 DarkerColour = colours.Blue3,
-                LighterColour = colours.Blue1,
+                LighterColour = colours.Blue4,
             }
         ];
 
