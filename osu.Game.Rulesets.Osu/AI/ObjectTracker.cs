@@ -10,8 +10,8 @@ using osu.Game.Rulesets.Osu.UI;
 using osu.Game.Rulesets.Osu.Objects.Drawables;
 using osu.Game.Rulesets.Osu.Objects;
 using osu.Game.AI;
+using osu.Game.Rulesets.Objects;
 using osuTK;
-using System.Diagnostics;
 
 
 namespace osu.Game.Rulesets.Osu.AI
@@ -165,11 +165,13 @@ namespace osu.Game.Rulesets.Osu.AI
         private long? sliderId = null;
         private DrawableSpinner? firstSpinner = null;
         private PlayingStateContainer playingStateContainer;
+        private Dictionary<HitObject, long> objectIdDict;
 
-        public ObjectTracker(OsuPlayfield.AIPlayfield playfield, PlayingStateContainer playingStateContainer)
+        public ObjectTracker(OsuPlayfield.AIPlayfield playfield, PlayingStateContainer playingStateContainer, Dictionary<HitObject, long> objectIdDict)
         {
             this.playfield = playfield;
             this.playingStateContainer = playingStateContainer;
+            this.objectIdDict = objectIdDict;
             // The first frame
             previousCursorX = (playfield.CursorPosition.X - 256f) / 256f;
             previousCursorY = (playfield.CursorPosition.Y - 192f) / 192f;
@@ -238,11 +240,11 @@ namespace osu.Game.Rulesets.Osu.AI
                 // All the data is normalised
                 OsuObjectsData data = new();
 
-                if (!playfield.ObjectIdDict.TryGetValue(obj.HitObject, out long id))
-                {
+                if (!objectIdDict.TryGetValue(obj.HitObject, out long id))
                     throw new InvalidOperationException("All of the existing object should be recorded");
-                }
+
                 data.ObjectId = id;
+
 
                 int objTypeInt = objectType[obj.GetType()];
 
@@ -308,9 +310,8 @@ namespace osu.Game.Rulesets.Osu.AI
         private void trackSliderBall()
         {
             if (firstSlider is null) return;
-            Debug.Assert(sliderId is not null, "SliderId shouldn't be null here.");
 
-            observation.Slider.SliderId = (long)sliderId;
+            observation.Slider.SliderId = (long)sliderId!;
 
             // Time
             double remainingTime = firstSlider.HitObject.EndTime - playfield!.CurrentTime;

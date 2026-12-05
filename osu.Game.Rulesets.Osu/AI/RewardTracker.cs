@@ -4,12 +4,11 @@
 using osu.Game.Rulesets.Objects.Drawables;
 using osu.Game.Rulesets.Osu.Objects.Drawables;
 using osu.Game.Rulesets.Judgements;
-using osu.Game.Rulesets.Osu.UI;
 using System.Collections.Generic;
 using System;
 using osu.Game.Rulesets.Scoring;
 using System.Runtime.InteropServices;
-
+using osu.Game.Rulesets.Objects;
 
 namespace osu.Game.Rulesets.Osu.AI
 {
@@ -81,24 +80,20 @@ namespace osu.Game.Rulesets.Osu.AI
         };
 
         private long eventID;
-        private readonly SharedTrackerState state;
-        private OsuPlayfield.AIPlayfield playfield;
         private RewardEvent rewardEvent;
         public RewardEvent[] GetRewards { get; private set; }
         private int rewardCount;
-
-        public RewardTracker(OsuPlayfield.AIPlayfield playfield, SharedTrackerState state)
+        private Dictionary<HitObject, long> objectIdDict;
+        public RewardTracker(Dictionary<HitObject, long> objectIdDict)
         {
-            this.playfield = playfield;
-            playfield.OnAIPlayFieldNewDrawableHitObject += CollectObjects;
-            this.state = state;
+            this.objectIdDict = objectIdDict;
 
             eventID = 1;
             rewardCount = 0;
             GetRewards = new RewardEvent[10];
         }
 
-        internal void CollectObjects(DrawableHitObject obj)
+        public void CollectObjects(DrawableHitObject obj)
         {
             obj.OnNewResult += ScoreGetter;
         }
@@ -110,7 +105,7 @@ namespace osu.Game.Rulesets.Osu.AI
             rewardEvent = new()
             {
                 ObjectType = objectType[obj.GetType()],
-                ObjectId = playfield.ObjectIdDict[obj.HitObject],
+                ObjectId = objectIdDict[obj.HitObject],
                 ResultType = scoreConverter[result.Type],
                 TimeOffset = result.TimeOffset / 1000f,
                 EventID = eventID,
@@ -122,13 +117,13 @@ namespace osu.Game.Rulesets.Osu.AI
             GetRewards[rewardCount] = rewardEvent;
 
             rewardCount++;
-
         }
         // Clear the array each frame
         public void Clear()
         {
             // Clear the array
             GetRewards = new RewardEvent[10];
+
             rewardCount = 0;
         }
     }

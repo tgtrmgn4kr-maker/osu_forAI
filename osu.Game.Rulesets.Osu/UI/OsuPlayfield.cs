@@ -94,42 +94,18 @@ namespace osu.Game.Rulesets.Osu.UI
         public partial class AIPlayfield : OsuPlayfield
         {
 
-            private IEnumerable<DrawableHitObject> aliveObjects => HitObjectContainer.AliveObjects;
-
-            /// <summary>
-            /// Invoked if a new AliveObject is found
-            /// </summary>
-            public event Action<DrawableHitObject>? OnAIPlayFieldNewDrawableHitObject;
-
-            /// <summary>
-            /// All the HitObject should be processed is collected here
-            /// The key is the reference of the HitObject
-            /// </summary>
-            public readonly Dictionary<HitObject, long> ObjectIdDict = new(ReferenceEqualityComparer.Instance);
+            public IEnumerable<DrawableHitObject> AliveObjects => HitObjectContainer.AliveObjects;
 
             public double CurrentTime;
             public Vector2 CursorPosition;
-            private long objectId = 1;
-            public long FrameID;
 
             protected override void Update()
             {
                 base.Update();
 
-                FrameID++;
-
                 CurrentTime = Clock.CurrentTime;
 
                 CursorPosition = ToLocalSpace(GetContainingInputManager().CurrentState.Mouse.Position);
-
-                foreach (var obj in aliveObjects)
-                {
-                    if (!ObjectIdDict.ContainsKey(obj.HitObject))
-                    {
-                        ObjectIdDict.Add(obj.HitObject, objectId++);
-                        OnAIPlayFieldNewDrawableHitObject?.Invoke(obj);
-                    }
-                }
             }
         }
 

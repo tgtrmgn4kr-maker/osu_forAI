@@ -18,6 +18,8 @@ using osu.Game.Rulesets.Osu.Mods;
 using osu.Game.Rulesets.Osu.Objects;
 using osu.Game.Rulesets.Osu.Replays;
 using osu.Game.Rulesets.UI;
+using osu.Game.Rulesets.Osu.Objects.Drawables;
+using osu.Game.Rulesets.Objects;
 using osu.Game.Scoring;
 using osu.Game.Screens.Play;
 using osuTK;
@@ -41,12 +43,21 @@ namespace osu.Game.Rulesets.Osu.UI
 
         private ObjectTracker objectTracker = null!;
         private RewardTracker rewardTracker = null!;
-        private SharedTrackerState? sharedState = null;
         private SharedActionReader? actionReader = null;
         private ObservationWriter? observationWriter = null;
         private SharedStatusHandler? statusHandler = null!;
 
+        private long frameID = 0;
+        private long objectID = 1;
 
+        public event Action<DrawableHitObject>? OnNewAliveObject;
+
+
+        /// <summary>
+        /// All the HitObject should be processed is collected here
+        /// The key is the reference of the HitObject
+        /// </summary>
+        public readonly Dictionary<HitObject, long> ObjectIdDict = new(ReferenceEqualityComparer.Instance);
 
         protected new OsuRulesetConfigManager Config => (OsuRulesetConfigManager)base.Config;
 
@@ -66,9 +77,9 @@ namespace osu.Game.Rulesets.Osu.UI
         [BackgroundDependencyLoader]
         private void load(ReplayPlayer? replayPlayer)
         {
-            sharedState = new();
             actionReader = new();
-            rewardTracker = new RewardTracker(aIPlayfield, sharedState);
+            rewardTracker = new RewardTracker(ObjectIdDict);
+            OnNewAliveObject += rewardTracker.CollectObjects;
 
 
             if (replayPlayer != null)
@@ -109,16 +120,51 @@ namespace osu.Game.Rulesets.Osu.UI
             return new OsuResumeOverlay();
         }
 
+        private void collectObjects()
+        {
+            foreach (var obj in aIPlayfield.AliveObjects)
+            {
+                if (ObjectIdDict.TryAdd(obj.HitObject, objectID))
+                {
+                    if (obj is DrawableSlider slider)
+                    {
+                        foreach (var nested in slider.NestedHitObjects)
+                        {
+                            if (ObjectIdDict.TryAdd(nested.HitObject, objectID))
+                            {
+                                OnNewAliveObject?.Invoke(nested);
+                            }
+                        }
+                    }
+                    else if (obj is DrawableSpinner spinner)
+                    {
+                        foreach (var nested in spinner.NestedHitObjects)
+                        {
+                            if (ObjectIdDict.TryAdd(nested.HitObject, objectID))
+                            {
+                                OnNewAliveObject?.Invoke(nested);
+                            }
+                        }
+                    }
+                    OnNewAliveObject?.Invoke(obj);
+
+                    objectID++;
+                }
+            }
+        }
+
         protected override void Update()
         {
             base.Update();
 
-            long frameID = aIPlayfield.FrameID;
+            collectObjects();
+
             byte state = objectTracker!.Update(frameID);
             observationWriter!.Write();
             statusHandler!.Update(state);
 
             rewardTracker!.Clear();
+            frameID++;
         }
         protected override ReplayInputHandler CreateReplayInputHandler(Replay replay) => new OsuFramedReplayInputHandler(replay);
 
@@ -127,7 +173,7 @@ namespace osu.Game.Rulesets.Osu.UI
         // Activating only when AIPlayer is activated
         protected override AIInputHandler CreateAIInputHandler(PlayingStateContainer playingStateContainer)
         {
-            objectTracker = new ObjectTracker(aIPlayfield, playingStateContainer);
+            objectTracker = new ObjectTracker(aIPlayfield, playingStateContainer, ObjectIdDict);
             statusHandler = new SharedStatusHandler(new RestartHandler(playingStateContainer));
             observationWriter = new ObservationWriter(objectTracker, rewardTracker);
             return new OsuAIInputHandler(actionReader!);
